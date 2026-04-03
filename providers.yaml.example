@@ -1,0 +1,15 @@
+providers:
+  - name: MyProvider-OpenAI
+    base_url: https://your-api-proxy.example.com
+    api_key: sk-xxx
+    model: gpt-4o
+
+  - name: MyProvider-Claude
+    base_url: https://your-api-proxy.example.com/claude
+    api_key: sk-xxx
+    model: claude-sonnet-4-5
+
+  - name: MyProvider-Gemini
+    base_url: https://your-api-proxy.example.com/gemini
+    api_key: sk-xxx
+    model: gemini-2.0-flash
