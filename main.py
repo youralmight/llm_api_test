@@ -17,7 +17,6 @@ from pathlib import Path
 
 import httpx
 import yaml
-from dotenv import load_dotenv
 
 from discovery import scan_endpoints, detect_format
 from reporter import generate_report, save_report
@@ -34,8 +33,6 @@ from tests import (
 
 LOGS_DIR = Path(__file__).parent / "logs"
 ASSETS_DIR = Path(__file__).parent / "assets"
-
-load_dotenv()
 
 
 # ── Asset download ────────────────────────────────────────────────────────────

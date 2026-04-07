@@ -59,7 +59,6 @@
 |----|---------|------|
 | `httpx` | >=0.28.1 | 异步 HTTP 客户端，支持流式 |
 | `pyyaml` | >=6.0.3 | 解析批量配置文件 |
-| `python-dotenv` | >=1.2.2 | 从环境变量文件加载配置 |
 | `websockets` | >=16.0 | Gemini Live WebSocket 连接探测 |
 
 **安装方式**：
@@ -151,7 +150,7 @@ uv run python main.py --config <FILE> [--suites <SUITE>...] [--skip-discovery] [
 |--------|------|
 | `OPENAI_API_KEY` | 当 `--api-key` 未指定时使用。批量模式中 provider 未设置 `api_key` 字段时也使用此变量 |
 
-工具启动时自动调用 `dotenv.load_dotenv()`。
+工具通过 `os.getenv()` 直接读取系统环境变量，不主动加载任何配置文件。
 
 ---
 
@@ -161,18 +160,18 @@ uv run python main.py --config <FILE> [--suites <SUITE>...] [--skip-discovery] [
 
 ```yaml
 providers:
-  - name: UniAPI-Default
-    base_url: https://hk.uniapi.io
+  - name: MyProvider-OpenAI
+    base_url: https://your-api-proxy.example.com
     api_key: sk-xxx          # 可选，省略则使用 OPENAI_API_KEY 环境变量
     model: gpt-4o
-  - name: UniAPI-Claude
-    base_url: https://hk.uniapi.io/claude
+  - name: MyProvider-Claude
+    base_url: https://your-api-proxy.example.com/claude
     api_key: sk-xxx
-    model: claude-sonnet-4-5-20250929
-  - name: UniAPI-Gemini
-    base_url: https://hk.uniapi.io/gemini
+    model: claude-sonnet-4-5
+  - name: MyProvider-Gemini
+    base_url: https://your-api-proxy.example.com/gemini
     api_key: sk-xxx
-    model: gemini-2.5-flash
+    model: gemini-2.0-flash
 ```
 
 **字段规格**：
@@ -565,7 +564,7 @@ providers:
 ### 套件 C：`/v1/messages`（Claude，34 项）
 
 **端点**：`POST {base_url}/v1/messages`  
-**认证**：Bearer（测试发现 UniAPI Claude 代理 Bearer 可用；标准 Anthropic 使用 `x-api-key`）  
+**认证**：Bearer（部分代理支持 Bearer；标准 Anthropic 使用 `x-api-key`）  
 **前置检查**：发送最小请求，若返回 HTTP 404 或无响应（status=0），跳过整个套件
 
 #### C1. 核心消息
@@ -618,7 +617,7 @@ providers:
 
 #### C5. Extended Thinking
 
-所有 thinking 测试使用 `budget_tokens: 1024`，`max_tokens: 1200`（低于 1024 会被 UniAPI 代理拒绝）。
+所有 thinking 测试使用 `budget_tokens: 1024`，`max_tokens: 1200`（部分代理要求 `budget_tokens >= 1024`）。
 
 | ID | 测试名 | 请求要点 | PASS 条件 | FAIL 条件 |
 |----|--------|---------|-----------|-----------|
