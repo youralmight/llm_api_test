@@ -2,7 +2,6 @@
 LLM API Test Tool — CLI entry point.
 
 Usage:
-  uv run python main.py --base-url https://... --api-key sk-xxx --model gpt-4o
   uv run python main.py --config providers.yaml
 """
 from __future__ import annotations
@@ -33,6 +32,16 @@ from tests import (
 
 LOGS_DIR = Path(__file__).parent / "logs"
 ASSETS_DIR = Path(__file__).parent / "assets"
+
+SUITE_MODULES = [
+    openai_chat,
+    openai_responses,
+    openai_completions,
+    claude_messages,
+    gemini,
+    endpoints,
+    proxy_fingerprint,
+]
 
 
 # ── Asset download ────────────────────────────────────────────────────────────
@@ -94,8 +103,7 @@ async def run_provider(
     base_url: str,
     api_key: str,
     model: str,
-    suites: list[str] | None = None,
-    skip_discovery: bool = False,
+    test_filter: list[str] | None = None,
 ) -> RunContext:
     ctx = RunContext(
         base_url=base_url,
@@ -109,39 +117,26 @@ async def run_provider(
     print(f"  Provider : {name}")
     print(f"  Base URL : {base_url}")
     print(f"  Model    : {model}")
+    if test_filter:
+        print(f"  Filter   : {test_filter}")
     print(f"{'='*60}")
 
     # Phase 1: Scan endpoints
-    if not skip_discovery:
-        print("\n[Phase 1] Scanning endpoints...")
-        await scan_endpoints(ctx)
+    print("\n[Phase 1] Scanning endpoints...")
+    await scan_endpoints(ctx)
 
     # Phase 2: Detect format
     print("\n[Phase 2] Detecting API format...")
     await detect_format(ctx)
     print(f"  Detected format: {ctx.detected_format}")
 
-    all_suites = {
-        "openai_chat": openai_chat.run_all,
-        "openai_responses": openai_responses.run_all,
-        "openai_completions": openai_completions.run_all,
-        "claude_messages": claude_messages.run_all,
-        "gemini": gemini.run_all,
-        "endpoints": endpoints.run_all,
-        "proxy": proxy_fingerprint.run_all,
-    }
-
-    run_suites = suites if suites else list(all_suites.keys())
-
     # Phase 3-4: Run test suites
     print("\n[Phase 3-4] Running test suites...")
-    for suite_name in run_suites:
-        if suite_name not in all_suites:
-            print(f"  Unknown suite: {suite_name}")
-            continue
+    for mod in SUITE_MODULES:
+        suite_name = mod.__name__.split(".")[-1]
         print(f"\n  >> Suite: {suite_name}")
         try:
-            await all_suites[suite_name](ctx)
+            await mod.run_all(ctx, test_filter=test_filter)
         except Exception as exc:
             log.error(f"Suite {suite_name} failed: {exc}", exc_info=True)
             print(f"  ERROR in suite {suite_name}: {exc}")
@@ -170,30 +165,14 @@ def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
         description="LLM API Test Tool — probe any LLM endpoint and generate a compatibility report"
     )
-    mode = p.add_mutually_exclusive_group()
-    mode.add_argument("--config", metavar="FILE",
-                      help="YAML config file with multiple providers")
-
-    p.add_argument("--base-url", metavar="URL",
-                   help="API base URL (e.g. https://api.openai.com)")
-    p.add_argument("--api-key", metavar="KEY",
-                   help="API key (or set OPENAI_API_KEY env var)")
-    p.add_argument("--model", metavar="MODEL", default="gpt-4o",
-                   help="Model name (default: gpt-4o)")
-    p.add_argument("--name", metavar="NAME", default="",
-                   help="Friendly name for this provider run")
-
-    p.add_argument("--suites", metavar="SUITE", nargs="+",
-                   choices=["openai_chat", "openai_responses", "openai_completions",
-                            "claude_messages", "gemini", "endpoints", "proxy"],
-                   help="Run only specific test suites")
-    p.add_argument("--skip-discovery", action="store_true",
-                   help="Skip endpoint discovery phase")
+    p.add_argument("--config", metavar="FILE",
+                   help="YAML config file with providers")
+    p.add_argument("--list", action="store_true",
+                   help="List all available tests and exit")
     p.add_argument("--no-assets", action="store_true",
                    help="Skip asset download")
     p.add_argument("-v", "--verbose", action="store_true",
                    help="Verbose output")
-
     return p
 
 
@@ -201,41 +180,45 @@ async def main_async(args: argparse.Namespace) -> int:
     if args.verbose:
         logging.getLogger().setLevel(logging.DEBUG)
 
+    # --list: print all tests and exit
+    if args.list:
+        for mod in SUITE_MODULES:
+            suite_name = mod.__name__.split(".")[-1]
+            print(f"\n{suite_name}:")
+            for name in dir(mod):
+                if name.startswith("test_"):
+                    print(f"  {name}")
+        return 0
+
     # Download assets
     if not args.no_assets:
         print("\n[Assets] Checking test assets...")
         await ensure_assets()
 
-    providers = []
+    if not args.config:
+        print("Error: --config is required")
+        return 1
 
-    if args.config:
-        config_path = Path(args.config)
-        if not config_path.exists():
-            print(f"Error: config file not found: {args.config}")
-            return 1
-        with open(config_path) as f:
-            config = yaml.safe_load(f)
-        for p in config.get("providers", []):
-            providers.append({
-                "name": p.get("name", p.get("base_url", "unknown")),
-                "base_url": p["base_url"],
-                "api_key": p.get("api_key") or os.getenv("OPENAI_API_KEY", ""),
-                "model": p.get("model", "gpt-4o"),
-            })
-    else:
-        if not args.base_url:
-            print("Error: --base-url is required (or use --config)")
-            return 1
-        api_key = args.api_key or os.getenv("OPENAI_API_KEY", "")
-        if not api_key:
-            print("Error: --api-key is required (or set OPENAI_API_KEY env var)")
-            return 1
+    config_path = Path(args.config)
+    if not config_path.exists():
+        print(f"Error: config file not found: {args.config}")
+        return 1
+    with open(config_path) as f:
+        config = yaml.safe_load(f)
+
+    providers = []
+    for p in config.get("providers", []):
         providers.append({
-            "name": args.name or args.base_url,
-            "base_url": args.base_url,
-            "api_key": api_key,
-            "model": args.model,
+            "name": p.get("name", p.get("base_url", "unknown")),
+            "base_url": p["base_url"],
+            "api_key": p.get("api_key") or os.getenv("OPENAI_API_KEY", ""),
+            "model": p.get("model", "gpt-4o"),
+            "filter": p.get("filter"),
         })
+
+    if not providers:
+        print("Error: no providers found in config file")
+        return 1
 
     for p in providers:
         name = p["name"]
@@ -246,8 +229,7 @@ async def main_async(args: argparse.Namespace) -> int:
             base_url=p["base_url"],
             api_key=p["api_key"],
             model=p["model"],
-            suites=getattr(args, "suites", None),
-            skip_discovery=getattr(args, "skip_discovery", False),
+            test_filter=p["filter"],
         )
 
         # Phase 5: Generate report

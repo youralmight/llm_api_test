@@ -192,7 +192,7 @@ async def test_vs_chat_completions(ctx: RunContext) -> TestResult:
                       notes=notes)
 
 
-async def run_all(ctx: RunContext) -> None:
+async def run_all(ctx: RunContext, test_filter: list[str] | None = None) -> None:
     tests = [
         test_basic_response,
         test_streaming,
@@ -215,6 +215,8 @@ async def run_all(ctx: RunContext) -> None:
         return
 
     for test_fn in tests:
+        if test_filter and not any(kw in test_fn.__name__.lower() for kw in test_filter):
+            continue
         try:
             result = await test_fn(ctx)
         except Exception as exc:

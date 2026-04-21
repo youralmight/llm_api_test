@@ -58,12 +58,14 @@ async def test_auth_bearer_vs_x_api_key(ctx: RunContext) -> TestResult:
     return TestResult(SUITE, "Auth Bearer vs x-api-key", Status.INFO, notes=notes)
 
 
-async def run_all(ctx: RunContext) -> None:
+async def run_all(ctx: RunContext, test_filter: list[str] | None = None) -> None:
     tests = [
         test_websocket_gemini_live,
         test_auth_bearer_vs_x_api_key,
     ]
     for test_fn in tests:
+        if test_filter and not any(kw in test_fn.__name__.lower() for kw in test_filter):
+            continue
         try:
             result = await test_fn(ctx)
         except Exception as exc:

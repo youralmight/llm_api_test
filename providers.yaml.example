@@ -3,11 +3,14 @@ providers:
     base_url: https://your-api-proxy.example.com
     api_key: sk-xxx
     model: gpt-4o
+    # filter: [claude]      # 子串匹配测试名，不填=全跑
+    # filter: [tool, stream] # 多个关键词取并集
 
   - name: MyProvider-Claude
     base_url: https://your-api-proxy.example.com/claude
     api_key: sk-xxx
     model: claude-sonnet-4-5
+    # filter: [streaming, tool]  # 只测流式和工具调用
 
   - name: MyProvider-Gemini
     base_url: https://your-api-proxy.example.com/gemini

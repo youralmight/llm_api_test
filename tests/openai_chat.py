@@ -922,7 +922,7 @@ async def test_error_format_compliance(ctx: RunContext) -> TestResult:
 
 # ── Runner ────────────────────────────────────────────────────────────────────
 
-async def run_all(ctx: RunContext) -> None:
+async def run_all(ctx: RunContext, test_filter: list[str] | None = None) -> None:
     tests = [
         test_basic_completion,
         test_streaming,
@@ -1001,6 +1001,8 @@ async def run_all(ctx: RunContext) -> None:
 
     consecutive_rl = 0
     for test_fn in tests:
+        if test_filter and not any(kw in test_fn.__name__.lower() for kw in test_filter):
+            continue
         # Global cooldown: after 2 consecutive rate-limited tests, pause 3 minutes
         if consecutive_rl >= 2:
             import logging as _log

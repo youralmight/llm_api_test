@@ -65,8 +65,10 @@ async def test_deepseek_fim(ctx: RunContext) -> TestResult:
                       notes=f"text='{text[:60]}'", elapsed_ms=elapsed)
 
 
-async def run_all(ctx: RunContext) -> None:
+async def run_all(ctx: RunContext, test_filter: list[str] | None = None) -> None:
     for test_fn in [test_legacy_completions, test_mistral_fim, test_deepseek_fim]:
+        if test_filter and not any(kw in test_fn.__name__.lower() for kw in test_filter):
+            continue
         try:
             result = await test_fn(ctx)
         except Exception as exc:

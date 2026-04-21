@@ -303,7 +303,7 @@ async def test_moderations(ctx: RunContext) -> TestResult:
 
 # ── Runner ────────────────────────────────────────────────────────────────────
 
-async def run_all(ctx: RunContext) -> None:
+async def run_all(ctx: RunContext, test_filter: list[str] | None = None) -> None:
     tests = [
         test_list_models,
         test_embeddings_basic,
@@ -322,6 +322,8 @@ async def run_all(ctx: RunContext) -> None:
     ]
     consecutive_rl = 0
     for test_fn in tests:
+        if test_filter and not any(kw in test_fn.__name__.lower() for kw in test_filter):
+            continue
         if consecutive_rl >= 2:
             print(f"  [COOLDOWN] {consecutive_rl} consecutive rate limits — pausing 180s")
             await asyncio.sleep(180)
